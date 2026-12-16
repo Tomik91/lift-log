@@ -66,7 +66,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid var(--acc);outli
 <div id="rest"><span class="big" id="restT">0:00</span><button data-a="rest+">+15s</button><button data-a="restx">Skip</button></div>
 <script>
 (function(){
-var KEY='liftlog.v1',tab='today',rest=null,manage=false,cdel=null,msg='',pex='',pblk='all',pmet='kg';
+var KEY='liftlog.v1',tab='today',rest=null,manage=false,cdel=null,msg='',pex='',pblk='all',pmet='kg',csd=null,bk=false,pend=null,bmsg='',bok=true,rconf=false;
 function defaults(){return {
   'Upper 1':[{n:'Bench press',rest:120},{n:'Barbell row',rest:90},{n:'Overhead press',rest:90}],
   'Lower 1':[{n:'Squat',rest:150},{n:'Romanian deadlift',rest:120},{n:'Leg press',rest:90}],
@@ -103,6 +103,7 @@ function newEx(n,r){var l=last(n),k=l?l.kg:'',p=l?l.reps:'',a=[];
 function today(){
   var a=S.active,h='';
   if(!a&&manage)return manageView();
+  if(!a&&bk)return backupView();
   if(!a){
     var names=Object.keys(S.plans);
     h+='<div class="card"><h2>Training block</h2>'+
@@ -112,7 +113,8 @@ function today(){
       names.map(function(n){return '<option>'+esc(n)+'</option>';}).join('')+'</select>'+
       '<button class="btn" style="margin-top:12px" data-a="start">Start workout</button></div>'+
       '<div class="card"><label>Create a new workout (e.g. Upper A)</label><div class="row"><input id="newplan" placeholder="Workout name"><button class="btn sm" data-a="addplan">Add</button></div></div>'+
-      '<button class="btn ghost" data-a="manage">Rename, delete or edit exercises</button>';
+      '<button class="btn ghost" data-a="manage">Rename, delete or edit exercises</button>'+
+      '<button class="btn ghost" style="margin-top:8px" data-a="bk">Backup and restore'+(function(){var u=S.sessions.filter(function(s){return s.start>(S.lastBackup||0);}).length;return u?' ('+u+' not backed up)':'';})()+'</button>';
     return h;
   }
   h+='<div class="card"><div class="row sp"><div><h2>'+esc(a.plan)+'</h2><div class="mute">'+esc(a.block)+' · week '+a.week+'</div></div><div class="timer" id="el">0:00</div></div></div>';
@@ -179,6 +181,54 @@ function prog(){
   if(rows)h+='<div class="card"><h2>By block</h2><div style="margin-top:6px">'+rows+'</div></div>';
   return h;
 }
+function pad(n){return n<10?'0'+n:''+n;}
+function stamp(){var d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+function pack(){return JSON.stringify({app:'liftlog',version:1,exported:new Date().toISOString(),data:{block:S.block,plans:S.plans,sessions:S.sessions}},null,1);}
+function canShare(){try{if(!navigator.canShare||!navigator.share)return false;return navigator.canShare({files:[new File(['{}'],'x.json',{type:'application/json'})]});}catch(e){return false;}}
+function parseBackup(txt){
+  var o;try{o=JSON.parse(txt);}catch(e){return {err:'That file could not be read as a backup.'};}
+  if(!o||o.app!=='liftlog'||!o.data)return {err:'That file is not a Lift Log backup.'};
+  var d=o.data;
+  if(!Array.isArray(d.sessions)||!d.plans||typeof d.plans!=='object'||Array.isArray(d.plans))return {err:'The backup is missing workout data.'};
+  var ss=d.sessions.filter(function(s){return s&&typeof s.start==='number'&&Array.isArray(s.exs);}).map(function(s){
+    return {start:s.start,dur:+s.dur||0,plan:String(s.plan||'Workout'),block:String(s.block||''),week:+s.week||1,
+      exs:s.exs.filter(function(e){return e&&typeof e.n==='string'&&Array.isArray(e.sets);}).map(function(e){
+        return {n:e.n,sets:e.sets.filter(function(t){return t;}).map(function(t){return {kg:t.kg==null?'':String(t.kg),reps:t.reps==null?'':String(t.reps)};})};})};});
+  var pl={};Object.keys(d.plans).forEach(function(k){if(Array.isArray(d.plans[k]))pl[k]=d.plans[k].filter(function(e){return e&&typeof e.n==='string';}).map(function(e){return {n:e.n,rest:+e.rest||90};});});
+  var bl=d.block&&typeof d.block.name==='string'?{name:d.block.name,week:Math.max(1,+d.block.week||1)}:null;
+  return {ok:{block:bl,plans:pl,sessions:ss,when:o.exported}};
+}
+function applyBackup(mode){
+  var b=pend;if(!b)return;var added=0;
+  if(mode==='replace'){S.sessions=b.sessions;if(Object.keys(b.plans).length)S.plans=b.plans;if(b.block)S.block=b.block;added=b.sessions.length;S.lastBackup=Date.now();}
+  else{
+    var have={};S.sessions.forEach(function(s){have[s.start]=1;});
+    b.sessions.forEach(function(s){if(!have[s.start]){S.sessions.push(s);added++;}});
+    S.sessions.sort(function(x,y){return x.start-y.start;});
+    Object.keys(b.plans).forEach(function(k){if(!S.plans[k])S.plans[k]=b.plans[k];});
+  }
+  pend=null;rconf=false;bok=true;
+  bmsg=(mode==='replace'?'Restored ':'Merged: added ')+added+' session'+(added===1?'':'s')+'.';save();
+}
+function backupView(){
+  var n=S.sessions.length,un=S.sessions.filter(function(s){return s.start>(S.lastBackup||0);}).length;
+  var h='<div class="row sp" style="margin-bottom:10px"><h2>Backup and restore</h2><button class="btn sm" data-a="bkdone">Done</button></div>';
+  if(bmsg)h+='<div class="card" style="border-color:var('+(bok?'--ok':'--red')+')">'+esc(bmsg)+'</div>';
+  h+='<div class="card"><h2>Save a backup</h2><div class="mute" style="margin:6px 0 10px">'+n+' session'+(n===1?'':'s')+' on this phone · '+
+    (S.lastBackup?'last backup '+new Date(S.lastBackup).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})+(un?' · '+un+' new since':''):'never backed up')+'</div>'+
+    '<button class="btn" data-a="bkexp">Save backup file</button>'+
+    (canShare()?'<button class="btn ghost" style="margin-top:8px" data-a="bkshare">Send backup to Drive, email or another app</button>':'')+
+    '<div class="mute" style="margin-top:10px">Keep the file somewhere safe, like Google Drive or an email to yourself.</div></div>';
+  h+='<div class="card"><h2>Restore from a backup</h2><div class="mute" style="margin:6px 0 10px">Choose a Lift Log backup file (.json).</div><input type="file" id="bkfile" accept=".json,application/json"></div>';
+  if(pend){
+    h+='<div class="card" style="border-color:var(--acc)"><h2>Backup found</h2><div class="mute" style="margin:6px 0 10px">'+pend.sessions.length+' sessions, '+Object.keys(pend.plans).length+' workouts'+
+      (pend.when&&!isNaN(new Date(pend.when))?' · saved '+new Date(pend.when).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'')+'</div>'+
+      '<button class="btn" data-a="bkmerge">Add missing sessions (keeps what is here)</button>'+
+      '<button class="btn ghost" style="margin-top:8px;color:var(--red);border-color:var(--red)" data-a="bkrep">'+(rconf?'Tap again to replace everything':'Replace everything on this phone')+'</button>'+
+      '<button class="btn ghost" style="margin-top:8px" data-a="bkcancel">Cancel</button></div>';
+  }
+  return h;
+}
 function manageView(){
   var h='<div class="row sp" style="margin-bottom:10px"><h2>Edit workouts</h2><button class="btn sm" data-a="mdone">Done</button></div>';
   if(msg)h+='<div class="card" style="border-color:var(--red)">'+esc(msg)+'</div>';
@@ -206,8 +256,9 @@ function hist(){
     s.exs.forEach(function(e){e.sets.forEach(function(t){vol+=(parseFloat(t.kg)||0)*(parseFloat(t.reps)||0);});});
     h+='<div class="card"><div class="row sp"><h2>'+esc(s.plan)+'</h2><span class="mute">'+d.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})+' '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'</span></div>'+
       '<div class="mute">'+esc(s.block)+' · week '+s.week+' · '+fmt(s.dur)+' · '+Math.round(vol).toLocaleString()+' kg volume</div><div style="margin-top:8px">'+
-      s.exs.map(function(e){return '<div><b>'+esc(e.n)+'</b> <span class="mute">'+e.sets.map(function(t){return (/^\s*\d+(\.\d+)?\s*$/.test(String(t.kg))?String(t.kg).trim()+'kg × ':'')+t.reps;}).join(', ')+'</span></div>';}).join('')+'</div></div>';
+      s.exs.map(function(e){return '<div><b>'+esc(e.n)+'</b> <span class="mute">'+e.sets.map(function(t){return (/^\s*\d+(\.\d+)?\s*$/.test(String(t.kg))?String(t.kg).trim()+'kg × ':'')+t.reps;}).join(', ')+'</span></div>';}).join('')+'</div><button class="btn ghost sm" style="margin-top:12px;color:var(--red);border-color:var(--red)" data-a="delsess" data-id="'+s.start+'">'+(csd===String(s.start)?'Tap again to delete':'Delete session')+'</button></div>';
   });
+  h+='<button class="btn ghost" style="color:var(--red);border-color:var(--red)" data-a="delall">'+(csd==='all'?'Tap again to delete ALL history':'Delete all history')+'</button>';
   return h;
 }
 function render(){
@@ -232,12 +283,15 @@ function tick(){
 setInterval(tick,500);
 
 document.getElementById('t-today').onclick=function(){tab='today';render();};
-document.getElementById('t-hist').onclick=function(){tab='hist';render();};
+document.getElementById('t-hist').onclick=function(){tab='hist';csd=null;render();};
 document.getElementById('t-prog').onclick=function(){tab='prog';render();};
 document.addEventListener('change',function(e){var id=e.target.id;
   if(id==='pex'){pex=e.target.value;render();}
   else if(id==='pblk'){pblk=e.target.value;render();}
   else if(id==='pmet'){pmet=e.target.value;render();}
+  else if(id==='bkfile'){var bf=e.target.files&&e.target.files[0];if(!bf)return;var rd=new FileReader();
+    rd.onload=function(){var p=parseBackup(String(rd.result));if(p.err){pend=null;bok=false;bmsg=p.err;}else{pend=p.ok;bmsg='';rconf=false;}render();};
+    rd.onerror=function(){bok=false;bmsg='Could not read that file.';render();};rd.readAsText(bf);}
 });
 document.addEventListener('input',function(e){
   var t=e.target;
@@ -272,6 +326,24 @@ document.addEventListener('click',function(e){
   else if(a==='rmex'){var pn=Object.keys(S.plans)[+b.dataset.k];S.plans[pn].splice(+b.dataset.q,1);msg='';cdel=null;save();render();}
   else if(a==='axp'){var pn2=Object.keys(S.plans)[+b.dataset.k],xn=document.getElementById('ax'+b.dataset.k).value.trim();if(xn){S.plans[pn2].push({n:xn,rest:90});save();}msg='';cdel=null;render();}
   else if(a==='delplan'){var dn=Object.keys(S.plans)[+b.dataset.k];msg='';if(cdel===dn){delete S.plans[dn];cdel=null;save();}else cdel=dn;render();}
+  else if(a==='bk'){bk=true;bmsg='';pend=null;rconf=false;render();}
+  else if(a==='bkdone'){bk=false;bmsg='';pend=null;rconf=false;render();}
+  else if(a==='bkexp'){
+    try{var blob=new Blob([pack()],{type:'application/json'}),burl=URL.createObjectURL(blob),an=document.createElement('a'),fn='lift-log-backup-'+stamp()+'.json';
+      an.href=burl;an.download=fn;document.body.appendChild(an);an.click();setTimeout(function(){URL.revokeObjectURL(burl);an.remove();},1500);
+      S.lastBackup=Date.now();save();bok=true;bmsg='Backup created: '+fn+'. Check your Downloads folder.';}
+    catch(err){bok=false;bmsg='Could not create a file on this device.';}
+    render();}
+  else if(a==='bkshare'){
+    try{var sf=new File([pack()],'lift-log-backup-'+stamp()+'.json',{type:'application/json'});
+      navigator.share({files:[sf],title:'Lift Log backup'}).then(function(){S.lastBackup=Date.now();save();bok=true;bmsg='Backup sent.';render();})
+        .catch(function(er){if(er&&er.name==='AbortError')return;bok=false;bmsg='Could not share. Try Save backup file instead.';render();});}
+    catch(err2){bok=false;bmsg='Sharing is not available. Use Save backup file.';render();}}
+  else if(a==='bkmerge'){applyBackup('merge');render();}
+  else if(a==='bkrep'){if(rconf)applyBackup('replace');else rconf=true;render();}
+  else if(a==='bkcancel'){pend=null;rconf=false;render();}
+  else if(a==='delsess'){var sid=b.dataset.id;if(csd===sid){S.sessions=S.sessions.filter(function(x){return String(x.start)!==sid;});csd=null;save();}else csd=sid;render();}
+  else if(a==='delall'){if(csd==='all'){S.sessions=[];csd=null;save();}else csd='all';render();}
   else if(a==='discard'){S.active=null;rest=null;save();render();}
   else if(a==='finish'){
     var now=Date.now(),exs=[];
