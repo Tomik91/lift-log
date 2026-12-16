@@ -55,11 +55,14 @@ input:focus,select:focus,button:focus-visible{outline:3px solid var(--acc);outli
 .stat{flex:1;text-align:center}
 .stat b{display:block;font:700 28px "Barlow Condensed",sans-serif}
 .stat span{font-size:12px;color:var(--mute)}
+.quote{margin:2px 0 4px;padding:6px 0 6px 12px;border-left:3px solid var(--acc);font-size:15px;font-weight:500;line-height:1.35;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.quote b{display:block;margin-top:3px;font:600 12px Barlow,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
 </style>
 </head>
 <body>
 <main>
 <h1>Lift Log</h1>
+<div class="quote" id="quote" role="button" tabindex="0" aria-label="Daily quote. Tap for another."></div>
 <div class="tabs"><button id="t-today" class="on">Today</button><button id="t-hist">History</button><button id="t-prog">Progress</button></div>
 <div id="view"></div>
 </main>
@@ -282,6 +285,83 @@ function tick(){
 }
 setInterval(tick,500);
 
+var Q=[
+['The last three or four reps is what makes the muscle grow.','Arnold Schwarzenegger'],
+['It’s about how hard you can get hit and keep moving forward.','Rocky Balboa'],
+['Where focus goes, energy flows.','Tony Robbins'],
+['A focused fool can accomplish more than a distracted genius.','Alex Hormozi'],
+['Don’t quit. Suffer now and live the rest of your life as a champion.','Muhammad Ali'],
+['Everybody has a plan until they get punched in the mouth.','Mike Tyson'],
+['Stay hard.','David Goggins'],
+['Discipline equals freedom.','Jocko Willink'],
+['Be humble. Be hungry. And always be the hardest worker in the room.','Dwayne “The Rock” Johnson'],
+['The only easy day was yesterday.','Navy SEAL saying'],
+['There are no shortcuts. Everything is reps, reps, reps.','Arnold Schwarzenegger'],
+['Come and take them.','King Leonidas, Thermopylae'],
+['The path to success is to take massive, determined action.','Tony Robbins'],
+['Outwork your self-doubt.','Alex Hormozi'],
+['I can accept failure, everyone fails at something. But I can’t accept not trying.','Michael Jordan'],
+['Rest at the end, not in the middle.','Kobe Bryant'],
+['Do or do not. There is no try.','Yoda'],
+['No human is limited.','Eliud Kipchoge'],
+['How much you can take and keep moving forward. That’s how winning is done!','Rocky Balboa'],
+['Never give in, never give in, never, never, never, never.','Winston Churchill'],
+['What we do in life echoes in eternity.','Maximus, Gladiator'],
+['Setting goals is the first step in turning the invisible into the visible.','Tony Robbins'],
+['The fight is won or lost far away from witnesses.','Muhammad Ali'],
+['Your work works on you more than you work on it.','Alex Hormozi'],
+['Strength does not come from winning. Your struggles develop your strengths.','Arnold Schwarzenegger'],
+['Come back with your shield, or on it.','Spartan mothers, via Plutarch'],
+['What stands in the way becomes the way.','Marcus Aurelius'],
+['The credit belongs to the man who is actually in the arena.','Theodore Roosevelt'],
+['Stay hungry. Stay foolish.','Steve Jobs'],
+['Whatever the mind can conceive and believe, it can achieve.','Napoleon Hill'],
+['Discipline is the bridge between goals and accomplishment.','Jim Rohn'],
+['Nothing in this world can take the place of persistence.','Calvin Coolidge'],
+['Ever tried. Ever failed. No matter. Try again. Fail again. Fail better.','Samuel Beckett'],
+['Perfection is not attainable, but if we chase perfection we can catch excellence.','Vince Lombardi'],
+['It’s in your moments of decision that your destiny is shaped.','Tony Robbins'],
+['We are what we repeatedly do. Excellence, then, is not an act, but a habit.','Will Durant'],
+['Life is just a game of inches.','Tony D’Amato, Any Given Sunday'],
+['Absorb what is useful, discard what is not, add what is uniquely your own.','Bruce Lee'],
+['Genius is one percent inspiration and ninety-nine percent perspiration.','Thomas Edison'],
+['You miss 100% of the shots you don’t take.','Wayne Gretzky'],
+['Iron never lies to you.','Henry Rollins'],
+['Lightweight, baby!','Ronnie Coleman'],
+['A journey of a thousand miles begins with a single step.','Lao Tzu'],
+['It’s not who I am underneath, but what I do that defines me.','Bruce Wayne, Batman Begins'],
+['A day may come when the courage of men fails, but it is not this day.','Aragorn, The Lord of the Rings'],
+['Everything negative—pressure, challenges—is all an opportunity for me to rise.','Kobe Bryant'],
+['Do what you can, with what you have, where you are.','Theodore Roosevelt'],
+['Everybody pities the weak; jealousy you have to earn.','Arnold Schwarzenegger'],
+['Do your job.','Bill Belichick'],
+['The measure of who we are is what we do with what we have.','Vince Lombardi'],
+['Winning is a habit. Unfortunately, so is losing.','Vince Lombardi'],
+['Do nothing that is of no use.','Miyamoto Musashi'],
+['No man is free who is not master of himself.','Epictetus'],
+['To give anything less than your best is to sacrifice the gift.','Steve Prefontaine'],
+['Don’t give up. Don’t ever give up.','Jim Valvano'],
+['Anything is possible!','Kevin Garnett'],
+['Float like a butterfly, sting like a bee.','Muhammad Ali'],
+['I am the greatest. I said that even before I knew I was.','Muhammad Ali'],
+['Progress equals happiness.','Tony Robbins'],
+['You don’t have to be great to start, but you have to start to be great.','Zig Ziglar'],
+['We suffer more often in imagination than in reality.','Seneca']
+];
+var qoff=0,qday=null;
+function gcd(a,b){return b?gcd(b,a%b):a;}
+function qpick(){
+  var L=Q.length,d=new Date(),n0=Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000),ks=[7,11,13,17,19,23],k=1;
+  if(qday!==n0){qday=n0;qoff=0;}
+  for(var i=0;i<ks.length;i++){if(gcd(ks[i],L)===1){k=ks[i];break;}}
+  return Q[((n0+qoff)*k)%L];
+}
+function renderQuote(){var q=qpick(),el=document.getElementById('quote');if(el)el.innerHTML='“'+esc(q[0])+'”<b>'+esc(q[1])+'</b>';}
+var qel=document.getElementById('quote');
+qel.onclick=function(){qoff++;renderQuote();};
+qel.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();qoff++;renderQuote();}};
+document.addEventListener('visibilitychange',function(){if(!document.hidden)renderQuote();});
+renderQuote();
 document.getElementById('t-today').onclick=function(){tab='today';render();};
 document.getElementById('t-hist').onclick=function(){tab='hist';csd=null;render();};
 document.getElementById('t-prog').onclick=function(){tab='prog';render();};
