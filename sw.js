@@ -1,4 +1,4 @@
-var CACHE = 'liftlog-v6';
+var CACHE = 'liftlog-v8';
 var FILES = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 
 self.addEventListener('install', function (e) {
